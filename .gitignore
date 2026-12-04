@@ -1,0 +1,6 @@
+node_modules/
+dist/
+public/engine/
+# Clone do ChessIAnalyzer, só para consulta: não faz parte deste projeto.
+referencia/
+.claude/settings.local.json

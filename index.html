@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="Revise suas partidas do Chess.com de graça: o Stockfish roda no seu navegador, sem conta e sem servidor." />
+    <link rel="icon" href="./pieces/wN.svg" type="image/svg+xml" />
+    <title>Lance a Lance — revisão de partidas</title>
+  </head>
+  <body>
+    <header class="topbar">
+      <a href="#/" id="brand" class="brand"><img src="./pieces/wN.svg" alt="" width="28" height="28" />Lance a Lance</a>
+      <span class="tagline">análise de partidas no seu navegador</span>
+    </header>
+    <main id="app"></main>
+    <footer class="foot">
+      <p>
+        Análise feita pelo <a href="https://stockfishchess.org" target="_blank" rel="noopener">Stockfish 19</a>
+        (<a href="https://github.com/nmrugg/stockfish.js" target="_blank" rel="noopener">stockfish.js</a>) no seu
+        computador. Partidas lidas da API pública do Chess.com. Projeto independente, sem vínculo com o Chess.com.
+        Peças: conjunto cburnett. Licença GPL v3.
+      </p>
+    </footer>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
