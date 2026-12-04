@@ -91,7 +91,7 @@ function showHome() {
     }
   });
 
-  app.replaceChildren(
+  app.replaceChildren(h("div", { class: "home" },
     h(
       "section",
       { class: "hero" },
@@ -108,7 +108,7 @@ function showHome() {
       ? h(
           "section",
           { class: "card" },
-          h("h2", {}, "Analisadas recentemente"),
+          h("h2", {}, "Analisadas neste navegador"),
           h(
             "ul",
             { class: "recent" },
@@ -135,7 +135,7 @@ function showHome() {
       pgnError,
       h("div", { class: "actions" }, pgnButton),
     ),
-  );
+  ));
   return null;
 }
 
@@ -191,8 +191,6 @@ function showUser(username: string) {
     const id = gameId(game);
     const me = sideOf(game, username);
     const outcome = outcomeFor(game, username);
-    const opponent = me === "white" ? game.black : game.white;
-    const mine = me === "white" ? game.white : game.black;
     const date = new Date(game.end_time * 1000);
     const summary = loadSummary(id);
     const progress = analyzer.status(id);
@@ -208,38 +206,59 @@ function showUser(username: string) {
     let state: Node | string = "";
     if (progress?.status === "running" && progress.download) {
       const { loaded } = progress.download;
-      state = h("span", { class: "tag running" }, `baixando motor ${Math.round(loaded / 1048576)} MB`);
+      state = h("span", { class: "tag running" }, `baixando ${Math.round(loaded / 1048576)} MB`);
     } else if (progress?.status === "running" && progress.starting) {
-      state = h("span", { class: "tag running" }, "preparando motor");
+      state = h("span", { class: "tag running" }, "preparando");
     } else if (progress?.status === "running") state = h("span", { class: "tag running" }, `analisando ${pct(progress)}%`);
-    else if (progress?.status === "error") state = h("span", { class: "tag" }, "falhou");
+    else if (progress?.status === "error") state = h("span", { class: "tag error" }, "falhou");
     else if (progress?.status === "queued") state = h("span", { class: "tag" }, "na fila");
     else if (summary) {
-      const acc = me === "white" ? summary.white : summary.black;
-      state = h("span", { class: "tag done" }, `precisão ${acc.toFixed(1)}`);
+      state = h(
+        "div",
+        { class: "accs", title: "Precisão (Lance a Lance)" },
+        h("span", { class: me === "white" ? "mine" : "" }, fmt(summary.white)),
+        h("span", { class: me === "black" ? "mine" : "" }, fmt(summary.black)),
+      );
     } else if (game.accuracies) {
-      const acc = me === "white" ? game.accuracies.white : game.accuracies.black;
-      state = h("span", { class: "tag muted" }, `Chess.com: ${acc.toFixed(1)}`);
+      state = h(
+        "div",
+        { class: "accs muted", title: "Precisão calculada pelo Chess.com" },
+        h("span", {}, fmt(game.accuracies.white)),
+        h("span", {}, fmt(game.accuracies.black)),
+      );
     }
+
+    const player = (side: "white" | "black") => {
+      const p = game[side];
+      return h(
+        "div",
+        { class: `pl ${side === me ? "me" : ""}` },
+        h("span", { class: `sq ${side}` }),
+        h("span", { class: "pl-name" }, p.username),
+        h("span", { class: "pl-elo" }, `(${p.rating})`),
+      );
+    };
+    const review = h("button", { class: "btn secondary review-btn", disabled: !ok }, summary ? "Ver revisão" : "Revisar");
+    review.addEventListener("click", (event) => {
+      event.stopPropagation();
+      open(game);
+    });
 
     const row = h(
       "div",
-      { class: `game ${ok ? "" : "disabled"}` },
+      { class: `game ${ok ? "" : "disabled"} ${selected.has(id) ? "picked" : ""}` },
       h("label", { class: "check" }, checkbox),
-      h("span", { class: `result ${outcome}` }, outcome === "win" ? "V" : outcome === "loss" ? "D" : "E"),
+      h("div", { class: "tc", title: TIME_CLASS_LABEL[game.time_class] ?? game.time_class }, TIME_CLASS_LABEL[game.time_class] ?? game.time_class, game.rules !== "chess" ? h("small", {}, game.rules) : ""),
+      h("div", { class: "players" }, player("white"), player("black")),
       h(
         "div",
-        { class: "players" },
-        h("div", {}, h("span", { class: `dot ${me}` }), h("strong", {}, mine.username), h("span", { class: "muted" }, ` (${mine.rating})`)),
-        h("div", {}, h("span", { class: `dot ${me === "white" ? "black" : "white"}` }), opponent.username, h("span", { class: "muted" }, ` (${opponent.rating})`)),
-      ),
-      h(
-        "div",
-        { class: "meta" },
-        h("div", {}, TIME_CLASS_LABEL[game.time_class] ?? game.time_class, game.rules !== "chess" ? ` · ${game.rules}` : ""),
-        h("div", { class: "muted" }, date.toLocaleDateString("pt-BR"), " ", endingText(game)),
+        { class: `result ${outcome}`, title: endingText(game) },
+        h("span", { class: "score" }, whiteScore(game)),
+        h("span", { class: "score" }, blackScore(game)),
       ),
       h("div", { class: "state" }, state),
+      h("div", { class: "date" }, date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }), h("small", {}, endingText(game))),
+      h("div", { class: "go" }, review),
     );
     if (ok) {
       row.addEventListener("click", (event) => {
@@ -323,25 +342,46 @@ function showUser(username: string) {
   analyzer.addEventListener("progress", onProgress);
 
   const search = usernameForm(username);
-  app.replaceChildren(
+  app.replaceChildren(h("div", { class: "list-page" },
     h("section", { class: "toolbar" }, search),
     h(
       "section",
       { class: "card" },
-      h("div", { class: "list-head" }, h("h2", {}, username), status),
+      h("div", { class: "list-head" }, h("h2", {}, h("span", { class: "avatar" }, username.slice(0, 1).toUpperCase()), username), status),
       h("div", { class: "list-tools" }, filters, analyzeButton),
-      engineSettings(() => renderList()),
+      h("details", { class: "engine-box" }, h("summary", {}, "Motor e profundidade da análise"), engineSettings(() => renderList())),
+      h(
+        "div",
+        { class: "games-head" },
+        h("span", {}),
+        h("span", {}, "Tipo"),
+        h("span", {}, "Jogadores"),
+        h("span", {}, "Resultado"),
+        h("span", {}, "Precisão"),
+        h("span", {}, "Data"),
+        h("span", {}),
+      ),
       list,
       h("div", { class: "actions" }, more),
       h("p", { class: "muted small" }, "Clique numa partida para abrir a revisão, ou marque várias e analise de uma vez. Variantes (960, bughouse…) ficam de fora."),
     ),
-  );
+  ));
 
   return () => {
     disposed = true;
     analyzer.removeEventListener("progress", onProgress);
   };
 }
+
+function whiteScore(game: ChessComGame) {
+  return game.white.result === "win" ? "1" : game.black.result === "win" ? "0" : "½";
+}
+
+function blackScore(game: ChessComGame) {
+  return game.black.result === "win" ? "1" : game.white.result === "win" ? "0" : "½";
+}
+
+const fmt = (value: number) => value.toFixed(1).replace(".", ",");
 
 function pct(p: { done: number; total: number }) {
   return p.total ? Math.floor((p.done / p.total) * 100) : 0;

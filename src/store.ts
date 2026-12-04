@@ -122,4 +122,16 @@ export const prefs = {
   set engine(value: EngineFlavor) {
     localStorage.setItem(`${PREFIX}engine`, value);
   },
+  get sound(): boolean {
+    return localStorage.getItem(`${PREFIX}sound`) !== "off";
+  },
+  set sound(value: boolean) {
+    localStorage.setItem(`${PREFIX}sound`, value ? "on" : "off");
+  },
+  get liveEngine(): boolean {
+    return localStorage.getItem(`${PREFIX}live`) !== "off";
+  },
+  set liveEngine(value: boolean) {
+    localStorage.setItem(`${PREFIX}live`, value ? "on" : "off");
+  },
 };

@@ -1,6 +1,6 @@
 // Escolha do motor e da profundidade, usada na lista de partidas e na revisão.
 
-import { ENGINES, multithreadAvailable, type EngineFlavor } from "./engine";
+import { ENGINES, isMobile, multithreadAvailable, type EngineFlavor } from "./engine";
 import { h } from "./dom";
 import { prefs } from "./store";
 
@@ -26,7 +26,8 @@ export function engineSettings(onChange: () => void): HTMLElement {
   const describe = () => {
     const info = ENGINES[prefs.engine];
     const threads = multithreadAvailable() ? "multithread ativo" : "multithread indisponível neste navegador";
-    detail.textContent = `${info.detail} · ${threads}`;
+    const warning = prefs.engine === "full" && isMobile() ? " · no celular, prefira o lite: o completo baixa 95 MB e pesa na memória" : "";
+    detail.textContent = `${info.detail} · ${threads}${warning}`;
   };
   describe();
 

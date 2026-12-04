@@ -59,6 +59,11 @@ function cores(): number {
   return navigator.hardwareConcurrency || 2;
 }
 
+/** Celular ou tablet: pouca memória por aba (o Safari derruba a aba que passa do limite). */
+export function isMobile(): boolean {
+  return /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+}
+
 function deviceMemory(): number {
   return (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
 }
@@ -84,7 +89,9 @@ export interface PoolPlan {
  * ou dois single-threaded.
  */
 export function poolPlan(flavor: EngineFlavor): PoolPlan {
-  const spare = Math.max(1, cores() - 1);
+  // Dois núcleos ficam livres: um para a página, outro para o navegador e o
+  // sistema. Sem essa folga a tela engasga enquanto a análise roda.
+  const spare = Math.max(1, cores() - 2);
   if (flavor === "lite") {
     const n = Math.min(6, spare);
     return {
@@ -96,14 +103,14 @@ export function poolPlan(flavor: EngineFlavor): PoolPlan {
     // Buscas curtas paralelizam mal dentro de um motor: vale mais ter alguns
     // motores, cada um numa posição, com as threads divididas entre eles.
     const memory = deviceMemory();
-    const n = Math.max(1, Math.min(memory > 4 ? 2 : 1, spare));
+    const n = Math.max(1, Math.min(memory > 4 && !isMobile() ? 2 : 1, spare));
     const threads = Math.max(1, Math.floor(spare / n));
     return {
       workers: Array.from({ length: n }, () => ({ url: ENGINE_DIR + ENGINES.full.multi, threads, hash: 64 })),
       description: n > 1 ? `${n} motores com ${threads} threads cada` : `1 motor com ${threads} threads`,
     };
   }
-  const n = deviceMemory() <= 4 ? 1 : 2;
+  const n = deviceMemory() <= 4 || isMobile() ? 1 : 2;
   return {
     workers: Array.from({ length: n }, () => ({ url: ENGINE_DIR + ENGINES.full.single, threads: 1, hash: 32 })),
     description: `${n} motor${n > 1 ? "es" : ""} em paralelo`,

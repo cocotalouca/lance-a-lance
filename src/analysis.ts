@@ -143,17 +143,17 @@ export const CLASSIFICATION_INFO: Record<
   Classification,
   { label: string; symbol: string; color: string; phrase: string }
 > = {
-  brilliant: { label: "Brilhante", symbol: "!!", color: "#1b9aaa", phrase: "é brilhante" },
-  great: { label: "Lance único", symbol: "!", color: "#3b82e8", phrase: "é o único lance bom" },
-  best: { label: "Melhor", symbol: "★", color: "#5e9f2f", phrase: "é o melhor lance" },
-  excellent: { label: "Excelente", symbol: "✓", color: "#7fb34a", phrase: "é excelente" },
-  good: { label: "Bom", symbol: "✓", color: "#8a9a7b", phrase: "é bom" },
+  brilliant: { label: "Brilhante", symbol: "!!", color: "#26c2a3", phrase: "é brilhante" },
+  great: { label: "Lance único", symbol: "!", color: "#5c8bb0", phrase: "é o único lance bom" },
+  best: { label: "Melhor", symbol: "★", color: "#81b64c", phrase: "é o melhor lance" },
+  excellent: { label: "Excelente", symbol: "✓", color: "#96bc4b", phrase: "é excelente" },
+  good: { label: "Bom", symbol: "✓", color: "#95b776", phrase: "é bom" },
   book: { label: "Livro", symbol: "📖", color: "#a88865", phrase: "é lance de livro" },
   forced: { label: "Forçado", symbol: "→", color: "#97a3ad", phrase: "é forçado" },
-  inaccuracy: { label: "Imprecisão", symbol: "?!", color: "#d9a400", phrase: "é uma imprecisão" },
-  mistake: { label: "Erro", symbol: "?", color: "#e5822a", phrase: "é um erro" },
-  miss: { label: "Chance perdida", symbol: "✕", color: "#d6547a", phrase: "deixa passar a chance" },
-  blunder: { label: "Capivarada", symbol: "??", color: "#d23c3c", phrase: "é uma capivarada" },
+  inaccuracy: { label: "Imprecisão", symbol: "?!", color: "#f7c631", phrase: "é uma imprecisão" },
+  mistake: { label: "Erro", symbol: "?", color: "#ffa459", phrase: "é um erro" },
+  miss: { label: "Chance perdida", symbol: "✕", color: "#ff7769", phrase: "deixa passar a chance" },
+  blunder: { label: "Capivarada", symbol: "??", color: "#fa412d", phrase: "é uma capivarada" },
 };
 
 export interface MoveReview {

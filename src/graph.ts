@@ -1,5 +1,7 @@
 // O gráfico de avaliação da partida: a área branca é a chance das brancas, a
-// escura a das pretas. Pontos marcam erros; clicar leva ao lance.
+// escura a das pretas. Pontos marcam os lances notáveis; clicar leva ao lance.
+// O gráfico só é redesenhado quando a análise muda; andar pela partida move
+// apenas o cursor.
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -9,75 +11,84 @@ export interface GraphPoint {
   marker?: string;
 }
 
-export function renderGraph(
-  container: HTMLElement,
-  points: GraphPoint[],
-  current: number,
-  onSeek: (index: number) => void,
-) {
-  const width = 600;
-  const height = 120;
-  const n = Math.max(points.length - 1, 1);
-  const x = (i: number) => (i / n) * width;
-  const y = (v: number) => height - v * height;
+function svgEl<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
+  const node = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+  return node;
+}
 
-  const svg = document.createElementNS(SVG_NS, "svg");
-  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("class", "graph");
+export class EvalGraph {
+  readonly el: HTMLDivElement;
+  private svg: SVGSVGElement;
+  private cursor: SVGLineElement;
+  private hover: SVGLineElement;
+  private count = 1;
+  private width = 600;
+  private height = 100;
 
-  const bg = document.createElementNS(SVG_NS, "rect");
-  bg.setAttribute("width", String(width));
-  bg.setAttribute("height", String(height));
-  bg.setAttribute("class", "graph-black");
-  svg.appendChild(bg);
+  constructor(onSeek: (index: number) => void) {
+    this.el = document.createElement("div");
+    this.el.className = "graph";
+    this.svg = svgEl("svg", { viewBox: `0 0 ${this.width} ${this.height}`, preserveAspectRatio: "none" });
+    this.cursor = svgEl("line", { y1: 0, y2: this.height, class: "graph-cursor" });
+    this.hover = svgEl("line", { y1: 0, y2: this.height, class: "graph-hover" });
+    this.el.append(this.svg);
+    const indexAt = (event: MouseEvent) => {
+      const rect = this.svg.getBoundingClientRect();
+      const ratio = (event.clientX - rect.left) / rect.width;
+      return Math.max(0, Math.min(this.count, Math.round(ratio * this.count)));
+    };
+    this.svg.addEventListener("click", (event) => onSeek(indexAt(event)));
+    this.svg.addEventListener("mousemove", (event) => {
+      const x = (indexAt(event) / this.count) * this.width;
+      this.hover.setAttribute("x1", String(x));
+      this.hover.setAttribute("x2", String(x));
+      this.hover.style.display = "";
+    });
+    this.svg.addEventListener("mouseleave", () => (this.hover.style.display = "none"));
+  }
 
-  // Área das brancas, só até onde a análise já chegou.
-  let path = `M0,${height}`;
-  let last = 0;
-  points.forEach((p, i) => {
-    if (p.white === null) return;
-    path += ` L${x(i)},${y(p.white)}`;
-    last = i;
-  });
-  path += ` L${x(last)},${height} Z`;
-  const area = document.createElementNS(SVG_NS, "path");
-  area.setAttribute("d", path);
-  area.setAttribute("class", "graph-white");
-  svg.appendChild(area);
+  setPoints(points: GraphPoint[]) {
+    const { width, height } = this;
+    this.count = Math.max(points.length - 1, 1);
+    const x = (i: number) => (i / this.count) * width;
+    const y = (v: number) => height - (0.04 + v * 0.92) * height;
 
-  const mid = document.createElementNS(SVG_NS, "line");
-  mid.setAttribute("x1", "0");
-  mid.setAttribute("x2", String(width));
-  mid.setAttribute("y1", String(height / 2));
-  mid.setAttribute("y2", String(height / 2));
-  mid.setAttribute("class", "graph-mid");
-  svg.appendChild(mid);
+    let path = `M0,${height}`;
+    let last = 0;
+    points.forEach((p, i) => {
+      if (p.white === null) return;
+      path += ` L${x(i).toFixed(1)},${y(p.white).toFixed(1)}`;
+      last = i;
+    });
+    path += ` L${x(last).toFixed(1)},${height} Z`;
 
-  const cursor = document.createElementNS(SVG_NS, "line");
-  cursor.setAttribute("x1", String(x(current)));
-  cursor.setAttribute("x2", String(x(current)));
-  cursor.setAttribute("y1", "0");
-  cursor.setAttribute("y2", String(height));
-  cursor.setAttribute("class", "graph-cursor");
-  svg.appendChild(cursor);
+    const children: SVGElement[] = [
+      svgEl("rect", { width, height, class: "graph-black" }),
+      svgEl("path", { d: path, class: "graph-white" }),
+      svgEl("line", { x1: 0, x2: width, y1: height / 2, y2: height / 2, class: "graph-mid" }),
+      this.hover,
+      this.cursor,
+    ];
+    // Os pontos ficam em HTML: no SVG esticado eles virariam elipses.
+    const dots: HTMLElement[] = [];
+    points.forEach((p, i) => {
+      if (!p.marker || p.white === null) return;
+      const dot = document.createElement("span");
+      dot.className = "graph-dot";
+      dot.style.left = `${(x(i) / width) * 100}%`;
+      dot.style.top = `${(y(p.white) / height) * 100}%`;
+      dot.style.background = p.marker;
+      dots.push(dot);
+    });
+    this.hover.style.display = "none";
+    this.svg.replaceChildren(...children);
+    this.el.replaceChildren(this.svg, ...dots);
+  }
 
-  points.forEach((p, i) => {
-    if (!p.marker || p.white === null) return;
-    const dot = document.createElementNS(SVG_NS, "circle");
-    dot.setAttribute("cx", String(x(i)));
-    dot.setAttribute("cy", String(y(p.white)));
-    dot.setAttribute("r", "4.5");
-    dot.setAttribute("fill", p.marker);
-    dot.setAttribute("class", "graph-dot");
-    svg.appendChild(dot);
-  });
-
-  svg.addEventListener("click", (event) => {
-    const rect = svg.getBoundingClientRect();
-    const ratio = (event.clientX - rect.left) / rect.width;
-    onSeek(Math.max(0, Math.min(points.length - 1, Math.round(ratio * n))));
-  });
-
-  container.replaceChildren(svg);
+  setCursor(index: number) {
+    const x = String((index / this.count) * this.width);
+    this.cursor.setAttribute("x1", x);
+    this.cursor.setAttribute("x2", x);
+  }
 }

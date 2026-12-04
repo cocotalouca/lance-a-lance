@@ -1,141 +1,35 @@
-// O tabuleiro em SVG: casas, peças (conjunto cburnett), último lance, seta do
-// melhor lance e o selo com o julgamento do lance na casa de destino.
+// O tabuleiro: casas em CSS, peças em <div> posicionadas por transform (assim
+// elas deslizam de uma casa para outra), destaques, setas em SVG por cima e o
+// selo do julgamento no canto da casa de destino.
+//
+// O tabuleiro não é recriado a cada lance: `set()` compara a posição nova com a
+// que está na tela e só move, cria ou tira as peças que mudaram.
 
 import type { Square } from "chess.js";
+import type { Classification } from "./analysis";
+import { CLASSIFICATION_INFO } from "./analysis";
+import { classIcon } from "./icons";
 
 const FILES = "abcdefgh";
 const PIECES = `${import.meta.env.BASE_URL}pieces/`;
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+export interface Arrow {
+  uci: string;
+  kind: "best" | "engine" | "alt";
+}
+
 export interface BoardState {
   fen: string;
   flipped: boolean;
   lastMove?: { from: Square; to: Square };
-  /** Seta do melhor lance, em UCI. */
-  arrow?: string;
-  badge?: { square: Square; symbol: string; color: string };
-  /** Peça escolhida pelo usuário e as casas para onde ela pode ir. */
+  /** Julgamento do último lance: pinta as casas dele e põe o selo. */
+  classification?: Classification;
+  arrows?: Arrow[];
   selected?: Square;
   targets?: Square[];
-  /** Setas extras (linhas do motor), em UCI, com classe CSS. */
-  extraArrows?: { uci: string; className: string }[];
-}
-
-function el<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string | number>,
-  parent?: Element,
-): SVGElementTagNameMap[K] {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
-  parent?.appendChild(node);
-  return node;
-}
-
-function coords(square: string, flipped: boolean): [number, number] {
-  const file = FILES.indexOf(square[0]);
-  const rank = Number(square[1]) - 1;
-  return flipped ? [7 - file, rank] : [file, 7 - rank];
-}
-
-export function renderBoard(container: HTMLElement, state: BoardState) {
-  const svg = el("svg", { viewBox: "0 0 8 8", class: "board", role: "img" });
-  svg.setAttribute("aria-label", "Tabuleiro");
-
-  for (let row = 0; row < 8; row++) {
-    for (let col = 0; col < 8; col++) {
-      const light = (row + col) % 2 === 0;
-      el("rect", { x: col, y: row, width: 1, height: 1, class: light ? "sq-light" : "sq-dark" }, svg);
-    }
-  }
-
-  if (state.lastMove) {
-    for (const square of [state.lastMove.from, state.lastMove.to]) {
-      const [x, y] = coords(square, state.flipped);
-      el("rect", { x, y, width: 1, height: 1, class: "sq-last" }, svg);
-    }
-  }
-
-  if (state.selected) {
-    const [x, y] = coords(state.selected, state.flipped);
-    el("rect", { x, y, width: 1, height: 1, class: "sq-selected" }, svg);
-  }
-
-  // Coordenadas na borda, como num tabuleiro de verdade.
-  for (let i = 0; i < 8; i++) {
-    const file = state.flipped ? FILES[7 - i] : FILES[i];
-    const rank = state.flipped ? i + 1 : 8 - i;
-    el("text", { x: i + 0.94, y: 7.95, class: `coord ${(i + 7) % 2 === 0 ? "on-light" : "on-dark"}`, "text-anchor": "end" }, svg).textContent = file;
-    el("text", { x: 0.05, y: i + 0.2, class: `coord ${i % 2 === 0 ? "on-dark" : "on-light"}` }, svg).textContent = String(rank);
-  }
-
-  const placement = state.fen.split(" ")[0];
-  placement.split("/").forEach((rankText, r) => {
-    let f = 0;
-    for (const ch of rankText) {
-      if (/\d/.test(ch)) {
-        f += Number(ch);
-        continue;
-      }
-      const color = ch === ch.toUpperCase() ? "w" : "b";
-      const square = `${FILES[f]}${8 - r}`;
-      const [x, y] = coords(square, state.flipped);
-      el("image", { href: `${PIECES}${color}${ch.toUpperCase()}.svg`, x, y, width: 1, height: 1, "data-square": square }, svg);
-      f++;
-    }
-  });
-
-  const occupied = new Set([...svg.querySelectorAll("image")].map((img) => img.getAttribute("data-square")));
-  for (const target of state.targets ?? []) {
-    const [x, y] = coords(target, state.flipped);
-    if (occupied.has(target)) el("circle", { cx: x + 0.5, cy: y + 0.5, r: 0.44, class: "target-capture" }, svg);
-    else el("circle", { cx: x + 0.5, cy: y + 0.5, r: 0.15, class: "target" }, svg);
-  }
-
-  for (const extra of state.extraArrows ?? []) {
-    drawArrow(svg, extra.uci.slice(0, 2), extra.uci.slice(2, 4), state.flipped, extra.className);
-  }
-  if (state.arrow && state.arrow.length >= 4) {
-    drawArrow(svg, state.arrow.slice(0, 2), state.arrow.slice(2, 4), state.flipped);
-  }
-
-  if (state.badge) {
-    const [x, y] = coords(state.badge.square, state.flipped);
-    const g = el("g", { class: "badge" }, svg);
-    el("circle", { cx: x + 0.86, cy: y + 0.14, r: 0.19, fill: state.badge.color }, g);
-    el("text", { x: x + 0.86, y: y + 0.2, "text-anchor": "middle" }, g).textContent = state.badge.symbol;
-  }
-
-  container.replaceChildren(svg);
-}
-
-function drawArrow(svg: SVGSVGElement, from: string, to: string, flipped: boolean, className = "arrow") {
-  const [x1, y1] = coords(from, flipped).map((v) => v + 0.5);
-  const [x2, y2] = coords(to, flipped).map((v) => v + 0.5);
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const length = Math.hypot(dx, dy);
-  const ux = dx / length;
-  const uy = dy / length;
-  const head = 0.38;
-  const width = 0.15;
-  // Corpo e ponta num polígono só, para a transparência não sobrepor.
-  const ex = x2 - ux * head;
-  const ey = y2 - uy * head;
-  const px = -uy;
-  const py = ux;
-  const sx = x1 + ux * 0.2;
-  const sy = y1 + uy * 0.2;
-  const points = [
-    [sx + px * width / 2, sy + py * width / 2],
-    [ex + px * width / 2, ey + py * width / 2],
-    [ex + px * head / 1.6, ey + py * head / 1.6],
-    [x2, y2],
-    [ex - px * head / 1.6, ey - py * head / 1.6],
-    [ex - px * width / 2, ey - py * width / 2],
-    [sx - px * width / 2, sy - py * width / 2],
-  ];
-  el("polygon", { points: points.map((p) => p.join(",")).join(" "), class: className }, svg);
+  /** Desliza as peças (false ao virar o tabuleiro ou abrir a tela). */
+  animate?: boolean;
 }
 
 export interface BoardInput {
@@ -145,57 +39,301 @@ export interface BoardInput {
   onDrop(from: Square, to: Square): void;
 }
 
-/**
- * Liga toque, clique e arrasto ao tabuleiro. Fica no contêiner, que não é
- * recriado a cada render (o SVG dentro dele é).
- */
-export function attachBoardInput(container: HTMLElement, isFlipped: () => boolean, input: BoardInput) {
-  let drag: { from: Square; image: SVGImageElement | null; startX: number; startY: number; moved: boolean } | null = null;
+interface PieceEl {
+  el: HTMLDivElement;
+  code: string;
+  square: Square;
+}
 
-  const squareAt = (event: PointerEvent): Square | null => {
-    const rect = container.getBoundingClientRect();
+function xy(square: string, flipped: boolean): [number, number] {
+  const file = FILES.indexOf(square[0]);
+  const rank = Number(square[1]) - 1;
+  return flipped ? [7 - file, rank] : [file, 7 - rank];
+}
+
+function place(el: HTMLElement, square: string, flipped: boolean) {
+  const [x, y] = xy(square, flipped);
+  el.style.transform = `translate(${x * 100}%, ${y * 100}%)`;
+}
+
+function parsePlacement(fen: string): Map<Square, string> {
+  const map = new Map<Square, string>();
+  fen
+    .split(" ")[0]
+    .split("/")
+    .forEach((row, r) => {
+      let f = 0;
+      for (const ch of row) {
+        if (/\d/.test(ch)) {
+          f += Number(ch);
+          continue;
+        }
+        const color = ch === ch.toUpperCase() ? "w" : "b";
+        map.set(`${FILES[f]}${8 - r}` as Square, color + ch.toUpperCase());
+        f++;
+      }
+    });
+  return map;
+}
+
+export function pieceUrl(code: string) {
+  return `${PIECES}${code}.svg`;
+}
+
+export class Board {
+  readonly el: HTMLDivElement;
+  private coords: HTMLDivElement;
+  private highlights: HTMLDivElement;
+  private pieceLayer: HTMLDivElement;
+  private overlay: SVGSVGElement;
+  private badge: HTMLDivElement;
+  private pieces: PieceEl[] = [];
+  private flipped: boolean | null = null;
+  private drag: { piece: PieceEl; startX: number; startY: number; moved: boolean } | null = null;
+
+  constructor(input: BoardInput) {
+    this.el = document.createElement("div");
+    this.el.className = "board";
+    this.coords = layer("coords");
+    this.highlights = layer("highlights");
+    this.pieceLayer = layer("pieces");
+    this.overlay = document.createElementNS(SVG_NS, "svg");
+    this.overlay.setAttribute("viewBox", "0 0 8 8");
+    this.overlay.setAttribute("class", "arrows");
+    this.badge = layer("badge");
+    this.badge.hidden = true;
+    this.el.append(this.coords, this.highlights, this.pieceLayer, this.overlay, this.badge);
+    this.attachInput(input);
+  }
+
+  set(state: BoardState) {
+    const flipChanged = this.flipped !== state.flipped;
+    const animate = state.animate !== false && !flipChanged && this.flipped !== null;
+    this.el.classList.toggle("no-anim", !animate);
+    if (flipChanged) {
+      this.flipped = state.flipped;
+      this.drawCoords();
+    }
+    this.drawPieces(state.fen, state.flipped, flipChanged);
+    this.drawHighlights(state);
+    this.drawArrows(state.arrows ?? [], state.flipped);
+    this.drawBadge(state);
+  }
+
+  private drawCoords() {
+    const flipped = !!this.flipped;
+    const out: HTMLElement[] = [];
+    for (let i = 0; i < 8; i++) {
+      const rank = flipped ? i + 1 : 8 - i;
+      const file = flipped ? FILES[7 - i] : FILES[i];
+      const r = document.createElement("span");
+      r.className = `coord rank ${i % 2 === 0 ? "on-light" : "on-dark"}`;
+      r.style.top = `${i * 12.5}%`;
+      r.textContent = String(rank);
+      const f = document.createElement("span");
+      f.className = `coord file ${i % 2 === 0 ? "on-dark" : "on-light"}`;
+      f.style.left = `${i * 12.5}%`;
+      f.textContent = file;
+      out.push(r, f);
+    }
+    this.coords.replaceChildren(...out);
+  }
+
+  private drawPieces(fen: string, flipped: boolean, reposition: boolean) {
+    const wanted = parsePlacement(fen);
+    const kept: PieceEl[] = [];
+    let spare: PieceEl[] = [];
+    // Peças que ficaram onde estavam.
+    for (const piece of this.pieces) {
+      if (wanted.get(piece.square) === piece.code) {
+        kept.push(piece);
+        wanted.delete(piece.square);
+      } else spare.push(piece);
+    }
+    // As que mudaram de casa: a mais próxima do mesmo tipo desliza até lá.
+    for (const [square, code] of [...wanted]) {
+      const [tx, ty] = xy(square, false);
+      let best: PieceEl | null = null;
+      let bestDistance = Infinity;
+      for (const piece of spare) {
+        if (piece.code !== code) continue;
+        const [x, y] = xy(piece.square, false);
+        const distance = Math.hypot(x - tx, y - ty);
+        if (distance < bestDistance) {
+          best = piece;
+          bestDistance = distance;
+        }
+      }
+      if (!best) continue;
+      spare = spare.filter((p) => p !== best);
+      best.square = square;
+      best.el.dataset.square = square;
+      place(best.el, square, flipped);
+      kept.push(best);
+      wanted.delete(square);
+    }
+    // Capturadas somem; as que não vieram de lugar nenhum (promoção, salto de posição) aparecem.
+    for (const piece of spare) piece.el.remove();
+    for (const [square, code] of wanted) {
+      const el = document.createElement("div");
+      el.className = "piece";
+      el.style.backgroundImage = `url("${pieceUrl(code)}")`;
+      el.dataset.square = square;
+      place(el, square, flipped);
+      this.pieceLayer.append(el);
+      kept.push({ el, code, square });
+    }
+    if (reposition) for (const piece of kept) place(piece.el, piece.square, flipped);
+    this.pieces = kept;
+  }
+
+  private drawHighlights(state: BoardState) {
+    const out: HTMLElement[] = [];
+    const square = (sq: Square, className: string, color?: string) => {
+      const el = document.createElement("div");
+      el.className = `hl ${className}`;
+      if (color) el.style.background = color;
+      place(el, sq, state.flipped);
+      out.push(el);
+    };
+    if (state.lastMove) {
+      const color = state.classification ? hexAlpha(CLASSIFICATION_INFO[state.classification].color, 0.5) : undefined;
+      square(state.lastMove.from, "last", color);
+      square(state.lastMove.to, "last", color);
+    }
+    if (state.selected) square(state.selected, "selected");
+    const occupied = new Set(this.pieces.map((p) => p.square));
+    for (const target of state.targets ?? []) square(target, occupied.has(target) ? "target capture" : "target");
+    this.highlights.replaceChildren(...out);
+  }
+
+  private drawArrows(arrows: Arrow[], flipped: boolean) {
+    this.overlay.replaceChildren(...arrows.filter((a) => a.uci.length >= 4).map((a) => arrow(a, flipped)));
+  }
+
+  private drawBadge(state: BoardState) {
+    if (!state.classification || !state.lastMove) {
+      this.badge.hidden = true;
+      return;
+    }
+    const [x, y] = xy(state.lastMove.to, state.flipped);
+    this.badge.hidden = false;
+    this.badge.style.left = `${(x + 1) * 12.5}%`;
+    this.badge.style.top = `${y * 12.5}%`;
+    this.badge.replaceChildren(classIcon(state.classification, 26));
+  }
+
+  // MARK: Toque, clique e arrasto
+
+  private squareAt(event: PointerEvent): Square | null {
+    const rect = this.el.getBoundingClientRect();
     const col = Math.floor(((event.clientX - rect.left) / rect.width) * 8);
     const row = Math.floor(((event.clientY - rect.top) / rect.height) * 8);
     if (col < 0 || col > 7 || row < 0 || row > 7) return null;
-    const flipped = isFlipped();
-    const file = flipped ? 7 - col : col;
-    const rank = flipped ? row : 7 - row;
+    const file = this.flipped ? 7 - col : col;
+    const rank = this.flipped ? row : 7 - row;
     return `${FILES[file]}${rank + 1}` as Square;
-  };
+  }
 
-  container.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    const square = squareAt(event);
-    if (!square) return;
-    event.preventDefault();
-    if (!input.onDown(square)) return;
-    const image = container.querySelector<SVGImageElement>(`image[data-square="${square}"]`);
-    drag = { from: square, image, startX: event.clientX, startY: event.clientY, moved: false };
-    container.setPointerCapture(event.pointerId);
-  });
+  private attachInput(input: BoardInput) {
+    const el = this.el;
+    el.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      const square = this.squareAt(event);
+      if (!square) return;
+      event.preventDefault();
+      if (!input.onDown(square)) return;
+      const piece = this.pieces.find((p) => p.square === square);
+      if (!piece) return;
+      this.drag = { piece, startX: event.clientX, startY: event.clientY, moved: false };
+      el.setPointerCapture(event.pointerId);
+    });
+    el.addEventListener("pointermove", (event) => {
+      const drag = this.drag;
+      if (!drag) return;
+      const dx = event.clientX - drag.startX;
+      const dy = event.clientY - drag.startY;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true;
+      const [x, y] = xy(drag.piece.square, !!this.flipped);
+      drag.piece.el.classList.add("dragging");
+      drag.piece.el.style.transform = `translate(calc(${x * 100}% + ${dx}px), calc(${y * 100}% + ${dy}px))`;
+    });
+    const finish = (event: PointerEvent) => {
+      const drag = this.drag;
+      if (!drag) return;
+      this.drag = null;
+      drag.piece.el.classList.remove("dragging");
+      if (!drag.moved) return;
+      const to = this.squareAt(event);
+      // Volta para a casa sem deslizar; se o lance valer, set() a leva ao destino.
+      this.el.classList.add("no-anim");
+      place(drag.piece.el, drag.piece.square, !!this.flipped);
+      if (to && to !== drag.piece.square) input.onDrop(drag.piece.square, to);
+    };
+    el.addEventListener("pointerup", finish);
+    el.addEventListener("pointercancel", finish);
+  }
+}
 
-  container.addEventListener("pointermove", (event) => {
-    if (!drag?.image) return;
-    const dx = event.clientX - drag.startX;
-    const dy = event.clientY - drag.startY;
-    if (!drag.moved && Math.hypot(dx, dy) < 4) return;
-    drag.moved = true;
-    const unit = container.getBoundingClientRect().width / 8;
-    drag.image.setAttribute("transform", `translate(${dx / unit} ${dy / unit})`);
-    drag.image.classList.add("dragging");
-    drag.image.parentNode?.appendChild(drag.image);
-  });
+function layer(className: string) {
+  const el = document.createElement("div");
+  el.className = className;
+  return el;
+}
 
-  const finish = (event: PointerEvent) => {
-    if (!drag) return;
-    const current = drag;
-    drag = null;
-    current.image?.removeAttribute("transform");
-    current.image?.classList.remove("dragging");
-    if (!current.moved) return;
-    const to = squareAt(event);
-    if (to && to !== current.from) input.onDrop(current.from, to);
-  };
-  container.addEventListener("pointerup", finish);
-  container.addEventListener("pointercancel", finish);
+function hexAlpha(hex: string, alpha: number) {
+  const n = parseInt(hex.slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/** Seta reta, ou em L para o cavalo, com a ponta no centro da casa de destino. */
+function arrow(a: Arrow, flipped: boolean): SVGGElement {
+  const [fx, fy] = xy(a.uci.slice(0, 2), flipped).map((v) => v + 0.5);
+  const [tx, ty] = xy(a.uci.slice(2, 4), flipped).map((v) => v + 0.5);
+  const dx = tx - fx;
+  const dy = ty - fy;
+  const knight = (Math.abs(dx) === 1 && Math.abs(dy) === 2) || (Math.abs(dx) === 2 && Math.abs(dy) === 1);
+  const points: [number, number][] = [[fx, fy]];
+  if (knight) {
+    if (Math.abs(dy) === 2) points.push([fx, ty]);
+    else points.push([tx, fy]);
+  }
+  points.push([tx, ty]);
+  // Encurta o fim para a ponta caber, e o começo para não cobrir a peça toda.
+  const head = 0.42;
+  const [px, py] = points[points.length - 2];
+  const len = Math.hypot(tx - px, ty - py);
+  const ux = (tx - px) / len;
+  const uy = (ty - py) / len;
+  const end: [number, number] = [tx - ux * head, ty - uy * head];
+  const [sx, sy] = points[0];
+  const [nx, ny] = points[1];
+  const slen = Math.hypot(nx - sx, ny - sy);
+  const start: [number, number] = [sx + ((nx - sx) / slen) * 0.22, sy + ((ny - sy) / slen) * 0.22];
+  const body = [start, ...points.slice(1, -1), end];
+
+  const g = document.createElementNS(SVG_NS, "g");
+  g.setAttribute("class", `arrow ${a.kind}`);
+  const path = document.createElementNS(SVG_NS, "polyline");
+  path.setAttribute("points", body.map((p) => p.join(",")).join(" "));
+  path.setAttribute("fill", "none");
+  path.setAttribute("stroke-width", "0.2");
+  path.setAttribute("stroke-linejoin", "miter");
+  const ox = -uy;
+  const oy = ux;
+  const w = 0.24;
+  const tip = document.createElementNS(SVG_NS, "polygon");
+  tip.setAttribute(
+    "points",
+    [
+      [end[0] + ox * w, end[1] + oy * w],
+      [tx, ty],
+      [end[0] - ox * w, end[1] - oy * w],
+    ]
+      .map((p) => p.join(","))
+      .join(" "),
+  );
+  g.append(path, tip);
+  return g;
 }

@@ -28,6 +28,9 @@ punhado de arquivos estáticos, pronto para o GitHub Pages.
 | PGN anotado | Copiar ou baixar, com símbolos (`$2`, `$4`…) e `[%eval]` |
 | Várias partidas | Marque várias na lista e analise de uma vez; o resultado fica guardado no navegador |
 | PGN colado | Qualquer partida, de qualquer lugar |
+| Tela no formato do Chess.com | Resumo com treinador, gráfico e tabela; depois lance a lance com "Melhor", "Tentar de novo" e "Próximo" |
+| Tabuleiro | Peças deslizam, selo do julgamento na casa, casas pintadas com a cor do julgamento, setas (em L para o cavalo), peças capturadas e vantagem material |
+| Sons | Lance, captura, roque, xeque e fim de partida, sintetizados no navegador; dá para desligar |
 | Escolha do motor | Stockfish 19 **lite** (1,8 MB, rápido) ou **completo** (rede NNUE grande, 95 MB, o mais forte), com profundidade de 12 a 24 |
 
 ## Como roda sem servidor
@@ -85,8 +88,10 @@ src/
   analysis.ts   leitura do PGN, chance de vitória, julgamento, precisão
   report.ts     explicações, fases, nível estimado
   review.ts     tela de revisão
-  board.ts      tabuleiro em SVG, com clique e arrasto
+  board.ts      tabuleiro com peças animadas, clique e arrasto
   graph.ts      gráfico de avaliação
+  icons.ts      selos dos julgamentos e ícones da interface (SVG próprios)
+  sound.ts      sons dos lances (Web Audio)
   openings.ts   livro de aberturas
 referencia/     clone do ChessIAnalyzer (app iOS), só para consulta; fora do git
 ```
