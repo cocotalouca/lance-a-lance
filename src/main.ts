@@ -209,6 +209,8 @@ function showUser(username: string) {
     if (progress?.status === "running" && progress.download) {
       const { loaded, total } = progress.download;
       state = h("span", { class: "tag running" }, `baixando motor ${total ? Math.floor((loaded / total) * 100) : 0}%`);
+    } else if (progress?.status === "running" && progress.starting) {
+      state = h("span", { class: "tag running" }, "abrindo motor");
     } else if (progress?.status === "running") state = h("span", { class: "tag running" }, `analisando ${pct(progress)}%`);
     else if (progress?.status === "error") state = h("span", { class: "tag" }, "falhou");
     else if (progress?.status === "queued") state = h("span", { class: "tag" }, "na fila");

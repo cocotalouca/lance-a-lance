@@ -558,6 +558,8 @@ export function showReview(app: HTMLElement, id: string): () => void {
       const { loaded, total: size } = progress.download;
       percent = size ? Math.floor((loaded / size) * 100) : 0;
       label = `Baixando o motor: ${mb(loaded)}${size ? ` de ${mb(size)}` : ""} MB (só na primeira vez)`;
+    } else if (progress?.starting) {
+      label = "Abrindo o motor… (alguns segundos no completo)";
     } else if (progress?.status === "queued") {
       label = "Na fila, esperando outra partida terminar…";
     } else {
@@ -935,8 +937,9 @@ export function showReview(app: HTMLElement, id: string): () => void {
   };
   analyzer.addEventListener("progress", onProgress);
 
-  refresh();
+  // Na fila antes do primeiro render: o motor ao vivo só abre depois da análise.
   analyzer.enqueue(id, true);
+  refresh();
   void loadBook().then((loaded) => {
     book = loaded;
     refresh();

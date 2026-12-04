@@ -122,6 +122,8 @@ export function liveSpec(flavor: EngineFlavor): WorkerSpec {
 // MARK: - Download
 
 const downloads = new Map<string, Promise<void>>();
+/** Quem acompanha cada download: vários pedidos do mesmo arquivo dividem um só. */
+const watchers = new Map<string, Set<(loaded: number, total: number) => void>>();
 
 /**
  * Baixa o .wasm do motor antes de abrir os workers, para mostrar o progresso
@@ -130,6 +132,9 @@ const downloads = new Map<string, Promise<void>>();
  */
 export function downloadEngine(spec: WorkerSpec, onProgress: (loaded: number, total: number) => void): Promise<void> {
   const wasm = spec.url.replace(/\.js$/, ".wasm");
+  let listeners = watchers.get(wasm);
+  if (!listeners) watchers.set(wasm, (listeners = new Set()));
+  listeners.add(onProgress);
   let pending = downloads.get(wasm);
   if (!pending) {
     pending = (async () => {
@@ -144,7 +149,7 @@ export function downloadEngine(spec: WorkerSpec, onProgress: (loaded: number, to
         const { done, value } = await reader.read();
         if (done) break;
         loaded += value.byteLength;
-        onProgress(loaded, total);
+        for (const listener of watchers.get(wasm) ?? []) listener(loaded, total);
       }
       // O service worker grava no cache em paralelo; espera terminar para o
       // worker do motor não baixar tudo de novo.
@@ -154,6 +159,7 @@ export function downloadEngine(spec: WorkerSpec, onProgress: (loaded: number, to
     })();
     downloads.set(wasm, pending);
     pending.catch(() => downloads.delete(wasm));
+    void pending.finally(() => watchers.delete(wasm)).catch(() => undefined);
   }
   return pending;
 }
@@ -298,6 +304,15 @@ export class EnginePool {
   /** Baixa o motor (com progresso) antes de abrir os workers. */
   prepare(onProgress: (loaded: number, total: number) => void = () => {}) {
     return downloadEngine(this.plan.workers[0], onProgress);
+  }
+
+  /** Abre os motores (compilar o .wasm grande leva alguns segundos). */
+  start(): Promise<void> {
+    return this.ensureWorkers();
+  }
+
+  get started() {
+    return this.workers.length === this.plan.workers.length && this.starting !== null;
   }
 
   /**

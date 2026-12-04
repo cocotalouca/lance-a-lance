@@ -17,6 +17,8 @@ export interface Progress {
   total: number;
   /** Baixando o motor: bytes recebidos e total. */
   download?: { loaded: number; total: number };
+  /** Motor baixado, abrindo (compilando o .wasm). */
+  starting?: boolean;
   error?: string;
 }
 
@@ -145,6 +147,11 @@ class Analyzer extends EventTarget {
       this.progress.set(id, { status: "error", done: count(), total, error: `Não consegui baixar o motor: ${(error as Error).message}` });
       this.emit(id);
       return false;
+    }
+    if (!pool.started) {
+      this.progress.set(id, { status: "running", done: count(), total, starting: true });
+      this.emit(id);
+      await pool.start();
     }
     this.progress.set(id, { status: "running", done: count(), total });
     this.emit(id);
