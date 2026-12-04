@@ -138,6 +138,11 @@ class Analyzer extends EventTarget {
     this.emit(id);
 
     const pool = this.getPool();
+    if (!pool.started) {
+      // Até o primeiro byte do motor chegar (pode levar alguns segundos).
+      this.progress.set(id, { status: "running", done: count(), total, starting: true });
+      this.emit(id);
+    }
     try {
       await pool.prepare((loaded, totalBytes) => {
         this.progress.set(id, { status: "running", done: count(), total, download: { loaded, total: totalBytes } });

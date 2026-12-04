@@ -556,10 +556,11 @@ export function showReview(app: HTMLElement, id: string): () => void {
     if (progress?.download) {
       const mb = (bytes: number) => (bytes / 1048576).toFixed(0);
       const { loaded, total: size } = progress.download;
-      percent = size ? Math.floor((loaded / size) * 100) : 0;
-      label = `Baixando o motor: ${mb(loaded)}${size ? ` de ${mb(size)}` : ""} MB (só na primeira vez)`;
+      const expected = size || ENGINES[prefs.engine].megabytes * 1048576;
+      percent = Math.min(100, Math.floor((loaded / expected) * 100));
+      label = `Baixando o motor: ${mb(loaded)} de ~${mb(expected)} MB (só na primeira vez)`;
     } else if (progress?.starting) {
-      label = "Abrindo o motor… (alguns segundos no completo)";
+      label = "Preparando o motor… (alguns segundos no completo)";
     } else if (progress?.status === "queued") {
       label = "Na fila, esperando outra partida terminar…";
     } else {

@@ -207,10 +207,10 @@ function showUser(username: string) {
 
     let state: Node | string = "";
     if (progress?.status === "running" && progress.download) {
-      const { loaded, total } = progress.download;
-      state = h("span", { class: "tag running" }, `baixando motor ${total ? Math.floor((loaded / total) * 100) : 0}%`);
+      const { loaded } = progress.download;
+      state = h("span", { class: "tag running" }, `baixando motor ${Math.round(loaded / 1048576)} MB`);
     } else if (progress?.status === "running" && progress.starting) {
-      state = h("span", { class: "tag running" }, "abrindo motor");
+      state = h("span", { class: "tag running" }, "preparando motor");
     } else if (progress?.status === "running") state = h("span", { class: "tag running" }, `analisando ${pct(progress)}%`);
     else if (progress?.status === "error") state = h("span", { class: "tag" }, "falhou");
     else if (progress?.status === "queued") state = h("span", { class: "tag" }, "na fila");

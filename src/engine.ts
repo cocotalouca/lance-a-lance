@@ -142,14 +142,16 @@ export function downloadEngine(spec: WorkerSpec, onProgress: (loaded: number, to
       if (cached) return;
       const response = await fetch(wasm);
       if (!response.ok || !response.body) throw new Error(`motor indisponível (${response.status})`);
-      const total = Number(response.headers.get("content-length")) || 0;
+      // Com compressão, content-length é o tamanho comprimido e não serve de
+      // total para os bytes já descomprimidos que o leitor entrega.
+      const total = response.headers.get("content-encoding") ? 0 : Number(response.headers.get("content-length")) || 0;
       const reader = response.body.getReader();
       let loaded = 0;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
         loaded += value.byteLength;
-        for (const listener of watchers.get(wasm) ?? []) listener(loaded, total);
+        for (const listener of watchers.get(wasm) ?? []) listener(loaded, loaded > total ? 0 : total);
       }
       // O service worker grava no cache em paralelo; espera terminar para o
       // worker do motor não baixar tudo de novo.
