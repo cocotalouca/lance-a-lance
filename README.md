@@ -15,7 +15,8 @@ punhado de arquivos estáticos, pronto para o GitHub Pages.
 |---|---|
 | Julgamento de cada lance | Brilhante, lance único, melhor, excelente, bom, livro, forçado, imprecisão, erro, chance perdida, capivarada, pela perda de chance de vitória (curva do Lichess) |
 | Precisão por jogador | Fórmula publicada pelo Lichess (média ponderada pela volatilidade + média harmônica) |
-| Nível na partida | Estimativa pela perda média em centipeões. É aproximada, e está marcada assim na tela |
+| Rating na partida | Parte do rating de cada jogador e ajusta pela precisão, comparada com a precisão típica de cada faixa (medida em 11.675 lados de partidas públicas do Chess.com). Sem rating no PGN, usa só a precisão. Marcado como estimativa na tela |
+| Linha do tempo | Gráfico de avaliação com as fases, selos nos lances notáveis e detalhes ao passar o mouse; gráfico do tempo gasto em cada lance |
 | Nota por fase | Abertura, meio-jogo e final, pela precisão média em cada fase |
 | Livro de aberturas | 3.865 posições do [lichess-org/chess-openings](https://github.com/lichess-org/chess-openings) (domínio público), com o nome da abertura |
 | Gráfico de avaliação | Clicável; erros marcados com pontos |

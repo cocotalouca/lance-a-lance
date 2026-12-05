@@ -6,7 +6,7 @@ import { EnginePool, type EngineFlavor, type PositionAnalysis } from "./engine";
 import { parseGame, terminalAnalysis, reviewMove, gameAccuracy, positionExpected, type MoveReview, type ParsedGame } from "./analysis";
 import { Chess } from "chess.js";
 import { bookKey, loadBook, type Book } from "./openings";
-import { estimatedRating, phaseRatings, phases, type Phase } from "./report";
+import { performanceRating, phaseRatings, phases, type Phase } from "./report";
 import { loadAnalysis, loadGame, saveAnalysis, saveSummary, prefs, type StoredAnalysis } from "./store";
 
 export type Status = "queued" | "running" | "done" | "error";
@@ -240,6 +240,11 @@ export function summarize(
     ? gameAccuracy(game.plies, reviews as MoveReview[], whiteExp.map((v) => v! * 100))
     : { white: 0, black: 0 };
   const phaseOf = phases(game, bookPlies);
+  const ratingOf = (color: "w" | "b") => {
+    const moves = game.plies.filter((p) => p.color === color).length;
+    const real = Number(color === "w" ? game.headers.WhiteElo : game.headers.BlackElo) || undefined;
+    return performanceRating(color === "w" ? accuracy.white : accuracy.black, moves, real);
+  };
   return {
     reviews,
     whiteExpected: whiteExp,
@@ -249,9 +254,7 @@ export function summarize(
     openingName,
     phaseOf,
     phaseRatings: phaseRatings(game, reviews, phaseOf),
-    rating: complete
-      ? { white: estimatedRating(game, positions, "w"), black: estimatedRating(game, positions, "b") }
-      : { white: null, black: null },
+    rating: complete ? { white: ratingOf("w"), black: ratingOf("b") } : { white: null, black: null },
   };
 }
 

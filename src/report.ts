@@ -207,37 +207,80 @@ export function phaseRatings(game: ParsedGame, reviews: (MoveReview | undefined)
   return result;
 }
 
-// MARK: - Nível estimado
+// MARK: - Rating na partida
 
-function centipawns(fen: string, analysis: PositionAnalysis): number {
-  const score = analysis.lines[0]?.score;
-  if (!score) return 0;
-  if ("mate" in score) {
-    if (score.mate === 0) return fen.split(" ")[1] === "w" ? -1000 : 1000;
-    return score.mate > 0 ? 1000 : -1000;
+/**
+ * Precisão típica por faixa de rating: [rating, p25, mediana, p75]. Medida em
+ * 11.675 lados de partidas públicas do Chess.com (dez/2026; bullet, blitz e
+ * rápidas com 12 lances ou mais; 160 jogadores sorteados das listas por país e
+ * 120 titulados, com seus adversários), usando a precisão que o próprio
+ * Chess.com calculou.
+ *
+ * A dispersão é grande: dentro de uma mesma faixa, metade das partidas cai
+ * numa janela de uns 15 pontos de precisão. Uma partida só diz pouco.
+ */
+const ACCURACY_BY_RATING: [number, number, number, number][] = [
+  [300, 52.2, 63.4, 73.3],
+  [500, 57.9, 68.2, 77.2],
+  [700, 59.7, 69.5, 79.1],
+  [900, 64.8, 74.2, 81.7],
+  [1100, 64.7, 74.5, 81.4],
+  [1300, 67.8, 75.5, 82.7],
+  [1500, 69.5, 76.6, 82.7],
+  [1700, 69.0, 77.9, 83.3],
+  [1900, 72.5, 80.1, 85.1],
+  [2100, 74.1, 81.4, 87.3],
+  [2300, 73.3, 80.1, 86.9],
+  [2500, 75.6, 82.0, 88.4],
+  [2700, 77.3, 83.1, 88.8],
+  [2900, 76.7, 82.6, 87.8],
+  [3100, 80.9, 85.9, 91.4],
+  [3300, 82.8, 88.5, 93.5],
+];
+
+/** Mediana e desvio da precisão esperada para um rating (interpolado). */
+function expectedAccuracy(rating: number): { median: number; sd: number } {
+  const t = ACCURACY_BY_RATING;
+  let row: [number, number, number, number];
+  if (rating <= t[0][0]) row = t[0];
+  else if (rating >= t[t.length - 1][0]) {
+    // Acima da última faixa: a precisão segue subindo devagar.
+    const [r, lo, m, hi] = t[t.length - 1];
+    const up = 0.0035 * (rating - r);
+    row = [rating, lo + up, m + up, Math.min(99, hi + up)];
+  } else {
+    const i = t.findIndex((x) => x[0] >= rating) - 1;
+    const [r0, l0, m0, h0] = t[i];
+    const [r1, l1, m1, h1] = t[i + 1];
+    const k = (rating - r0) / (r1 - r0);
+    row = [rating, l0 + k * (l1 - l0), m0 + k * (m1 - m0), h0 + k * (h1 - h0)];
   }
-  return Math.max(-1000, Math.min(1000, score.cp));
+  return { median: row[2], sd: (row[3] - row[1]) / 1.349 };
 }
 
 /**
- * Uma estimativa do nível de jogo na partida, a partir da perda média em
- * centipeões (ACPL). É uma aproximação: serve para comparar partidas, não para
- * substituir um rating.
+ * Rating na partida: a estimativa bayesiana de "que rating costuma jogar com
+ * essa precisão". Com o rating real do jogador, ele é o ponto de partida (desvio
+ * de 400) e a precisão puxa para cima ou para baixo; sem ele (PGN colado), parte
+ * de uma distribuição plana. Partidas curtas pesam menos.
  */
-export function estimatedRating(game: ParsedGame, positions: (PositionAnalysis | null)[], color: "w" | "b"): number | null {
-  const losses: number[] = [];
-  game.plies.forEach((ply, i) => {
-    const before = positions[i];
-    const after = positions[i + 1];
-    if (ply.color !== color || !before || !after) return;
-    const sign = color === "w" ? 1 : -1;
-    const loss = sign * (centipawns(ply.fenBefore, before) - centipawns(ply.fenAfter, after));
-    losses.push(Math.max(0, Math.min(1000, loss)));
-  });
-  if (losses.length < 5) return null;
-  const acpl = losses.reduce((a, b) => a + b, 0) / losses.length;
-  const rating = 3100 * Math.exp(-0.0095 * acpl);
-  return Math.max(100, Math.min(3200, Math.round(rating / 25) * 25));
+export function performanceRating(accuracy: number, moves: number, realRating?: number): number | null {
+  if (moves < 5) return null;
+  const widen = Math.max(0.8, Math.min(2, Math.sqrt(35 / moves)));
+  let weight = 0;
+  let total = 0;
+  // Sem rating real, a busca fica entre 100 e 3300 (as faixas medidas); com ele,
+  // vai além, para não puxar para baixo quem já está no topo.
+  const ceiling = realRating ? 4200 : 3300;
+  for (let r = 100; r <= ceiling; r += 25) {
+    const { median, sd } = expectedAccuracy(r);
+    const spread = sd * widen;
+    const likelihood = Math.exp(-0.5 * ((accuracy - median) / spread) ** 2) / spread;
+    const prior = realRating ? Math.exp(-0.5 * ((r - realRating) / 400) ** 2) : 1;
+    weight += likelihood * prior;
+    total += likelihood * prior * r;
+  }
+  return Math.max(100, Math.min(3500, Math.round(total / weight / 25) * 25));
 }
 
 export function classificationIcon(c: Classification) {

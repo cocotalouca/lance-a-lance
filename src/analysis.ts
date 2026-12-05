@@ -222,7 +222,9 @@ export function reviewMove(
   const expectedBest = mover(positionExpected(ply.fenBefore, before));
   const expectedPlayed = mover(positionExpected(ply.fenAfter, after));
   const best = before.lines[0];
-  const playedBest = best?.pv[0] === ply.uci;
+  // Dar mate é sempre o melhor lance, mesmo que o motor tenha listado outro mate.
+  const mates = ply.san.endsWith("#");
+  const playedBest = best?.pv[0] === ply.uci || mates;
   const loss = playedBest ? 0 : Math.max(0, expectedBest - expectedPlayed);
   const accuracy = moveAccuracy(expectedBest * 100, expectedPlayed * 100);
   const scoreAfter = after.lines[0]?.score ?? { cp: 0 };

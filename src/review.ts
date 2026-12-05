@@ -26,7 +26,7 @@ import {
 import { Board, pieceUrl, type Arrow } from "./board";
 import { downloadEngine, ENGINES, EngineWorker, liveSpec, LiveEngine, type LiveUpdate, type PositionAnalysis } from "./engine";
 import { engineSettings } from "./settings";
-import { EvalGraph } from "./graph";
+import { clockSeconds, EvalGraph, TimeChart } from "./graph";
 import { h } from "./dom";
 import { classIcon, uiIcon } from "./icons";
 import { bookKey, loadBook, type Book } from "./openings";
@@ -76,6 +76,8 @@ interface Retry {
 }
 
 const fmt = (value: number) => value.toFixed(1).replace(".", ",");
+const RATING_NOTE =
+  "*Estimativa: parte do rating de cada jogador e ajusta pela precisão na partida, comparada com a precisão típica de cada faixa de rating (medida em 11 mil partidas públicas do Chess.com). Uma partida só diz pouco.";
 
 export function showReview(app: HTMLElement, id: string): () => void {
   const stored = loadGame(id);
@@ -160,6 +162,33 @@ export function showReview(app: HTMLElement, id: string): () => void {
   const summaryView = h("div", { class: "summary-view" });
   const coachHost = h("div", { class: "coach" });
   const engineHost = h("div", { class: "engine" });
+  // Tempo gasto em cada lance, pelos relógios do PGN ("180+2" = 3 min + 2 s por lance).
+  const [baseTime, increment] = (headers.TimeControl ?? "").split("+").map(Number);
+  const spent: (number | null)[] = game.plies.map((ply, i) => {
+    if (!ply.clock || !baseTime || (headers.TimeControl ?? "").includes("/")) return null;
+    let before = baseTime;
+    for (let k = i - 2; k >= 0; k -= 2) {
+      const clock = game.plies[k].clock;
+      if (clock) {
+        before = clockSeconds(clock);
+        break;
+      }
+    }
+    return Math.max(0, before - clockSeconds(ply.clock) + (increment || 0));
+  });
+  const hasClock = spent.some((x) => x !== null && x > 0);
+  const timeChart = new TimeChart((index) => {
+    if (mode === "summary") mode = "review";
+    seek(index);
+  });
+  if (hasClock) {
+    timeChart.set(
+      spent,
+      game.plies.map((p) => p.color),
+      game.plies.map((p, i) => `${p.moveNumber}${p.color === "w" ? "." : "…"} ${p.san} · ${formatSeconds(spent[i])}`),
+    );
+  }
+
   const graphSlot = h("div", { class: "graph-slot" });
   const movesHost = h("div", { class: "moves" });
   const reviewView = h("div", { class: "review-view" }, coachHost, engineHost, graphSlot, movesHost);
@@ -569,7 +598,9 @@ export function showReview(app: HTMLElement, id: string): () => void {
       builtSummary = -1;
       panelBody.scrollTop = 0;
     }
-    graph.setCursor(variation ? variation.base : retry ? retry.plyIndex : cursor);
+    const at = variation ? variation.base : retry ? retry.plyIndex : cursor;
+    graph.setCursor(at);
+    timeChart.setCursor(at);
     if (builtGraph !== version) {
       builtGraph = version;
       graph.setPoints(
@@ -577,9 +608,10 @@ export function showReview(app: HTMLElement, id: string): () => void {
           const r = i > 0 ? summary?.reviews[i - 1] : undefined;
           return {
             white: summary?.whiteExpected[i] ?? null,
-            marker: r && MARKED.includes(r.classification) ? CLASSIFICATION_INFO[r.classification].color : undefined,
+            icon: r && MARKED.includes(r.classification) ? r.classification : undefined,
           };
         }),
+        { phases: phaseStarts(), tooltip: graphTooltip },
       );
     }
     const coachHome = mode === "review" && narrow.matches ? mobileCoach : reviewView;
@@ -594,6 +626,27 @@ export function showReview(app: HTMLElement, id: string): () => void {
     renderFoot();
   }
   let builtGraph = -1;
+
+  function phaseStarts(): { index: number; label: string }[] {
+    if (!summary?.complete) return [];
+    const out: { index: number; label: string }[] = [];
+    summary.phaseOf.forEach((phase, i) => {
+      if (i === 0 || phase !== summary!.phaseOf[i - 1]) out.push({ index: i, label: PHASE_LABEL[phase] });
+    });
+    return out;
+  }
+
+  function graphTooltip(index: number): string {
+    if (index === 0) return "Posição inicial";
+    const ply = game.plies[index - 1];
+    const r = summary?.reviews[index - 1];
+    const score = positions[index]?.lines[0]?.score;
+    const parts = [`${ply.moveNumber}${ply.color === "w" ? "." : "…"} ${ply.san}`];
+    if (r) parts.push(CLASSIFICATION_INFO[r.classification].label);
+    if (score) parts.push(scoreText(score));
+    if (spent[index - 1] !== null && hasClock) parts.push(formatSeconds(spent[index - 1]));
+    return parts.join(" · ");
+  }
 
   function renderHead() {
     const settingsButton = h("button", { class: "icon-btn", title: "Configurações", "aria-label": "Configurações" }, uiIcon("gear"));
@@ -687,7 +740,7 @@ export function showReview(app: HTMLElement, id: string): () => void {
     };
     const w = counts("w");
     const b = counts("b");
-    const rows: HTMLElement[] = [];
+    const rows: (HTMLElement | string)[] = [];
     rows.push(
       h(
         "div",
@@ -726,11 +779,21 @@ export function showReview(app: HTMLElement, id: string): () => void {
       h(
         "div",
         { class: "srow big-row" },
-        h("span", { class: "slabel", title: "Estimativa a partir da perda média em centipeões. É uma aproximação." }, "Nível na partida*"),
+        h("span", { class: "slabel", title: RATING_NOTE }, "Rating na partida*"),
         h("div", { class: "score-box white" }, s?.rating.white ? String(s.rating.white) : "–"),
         h("span", {}),
         h("div", { class: "score-box black" }, s?.rating.black ? String(s.rating.black) : "–"),
       ),
+      headers.WhiteElo || headers.BlackElo
+        ? h(
+            "div",
+            { class: "srow real-row" },
+            h("span", { class: "slabel muted" }, "Rating real"),
+            h("span", { class: "real" }, headers.WhiteElo ?? "–"),
+            h("span", {}),
+            h("span", { class: "real" }, headers.BlackElo ?? "–"),
+          )
+        : "",
     );
     for (const phase of [0, 1, 2] as const) {
       const cell = (color: "w" | "b") => {
@@ -744,7 +807,14 @@ export function showReview(app: HTMLElement, id: string): () => void {
     summaryView.replaceChildren(
       h("div", { class: "coach" }, coachAvatar(), bubble),
       progress ?? "",
-      graph.el,
+      h(
+        "div",
+        { class: "timeline" },
+        h("div", { class: "timeline-head" }, h("span", {}, "Linha do tempo"), h("span", { class: "muted small" }, "passe o mouse ou toque para ver o lance")),
+        graph.el,
+        hasClock ? h("div", { class: "timeline-sub" }, h("span", {}, "Tempo por lance"), h("span", { class: "legend" }, h("i", { class: "w" }), whiteName, h("i", { class: "b" }), blackName)) : "",
+        hasClock ? timeChart.el : "",
+      ),
       h("div", { class: "summary-table" }, ...rows),
       h(
         "p",
@@ -939,7 +1009,7 @@ export function showReview(app: HTMLElement, id: string): () => void {
       ),
       ...sentences.map((text) => h("p", {}, text)),
     ];
-    if (review.bestLine?.pv.length && !["book", "forced", "best"].includes(review.classification)) {
+    if (review.bestLine?.pv.length && !["book", "forced", "best", "great", "brilliant"].includes(review.classification) && !ply.san.endsWith("#")) {
       const bestSan = sanOf(ply.fenBefore, review.bestLine.pv[0]);
       const bestClass: Classification = "best";
       children.push(
@@ -957,7 +1027,32 @@ export function showReview(app: HTMLElement, id: string): () => void {
         ),
       );
     }
+    if (cursor === n && summary?.complete) children.push(finalBlock());
     coachHost.replaceChildren(coachAvatar(), h("div", { class: "bubble" }, ...children));
+  }
+
+  /** No último lance: como cada um jogou, em rating estimado. */
+  function finalBlock(): HTMLElement {
+    const s = summary!;
+    const line = (color: "w" | "b") => {
+      const name = color === "w" ? whiteName : blackName;
+      const estimate = color === "w" ? s.rating.white : s.rating.black;
+      const real = Number(color === "w" ? headers.WhiteElo : headers.BlackElo) || null;
+      const accuracy = color === "w" ? s.accuracy.white : s.accuracy.black;
+      if (!played[color]) return h("p", {}, h("strong", {}, name), " não chegou a jogar.");
+      let compare = "";
+      if (estimate && real) {
+        const diff = estimate - real;
+        compare = Math.abs(diff) < 100 ? ", no nível do próprio rating" : diff > 0 ? `, ${diff} acima do rating (${real})` : `, ${-diff} abaixo do rating (${real})`;
+      }
+      return h(
+        "p",
+        { class: "final-line" },
+        h("span", { class: `avatar ${color === "w" ? "white" : "black"}` }, name.slice(0, 1).toUpperCase()),
+        h("span", {}, h("strong", {}, name), estimate ? ` jogou como ~${estimate}${compare}.` : ".", h("span", { class: "muted" }, ` Precisão ${fmt(accuracy)}%.`)),
+      );
+    };
+    return h("div", { class: "final-block" }, h("p", { class: "bubble-title" }, "Fim de partida"), line("w"), line("b"), h("p", { class: "muted small" }, RATING_NOTE));
   }
 
   function renderEngine() {
@@ -1100,7 +1195,7 @@ export function showReview(app: HTMLElement, id: string): () => void {
       action("Voltar à partida", "back", () => seek(base, false), "primary");
     } else {
       const review = cursor > 0 ? summary?.reviews[cursor - 1] : undefined;
-      if (review?.bestLine?.pv.length && !["best", "book", "forced"].includes(review.classification)) {
+      if (review?.bestLine?.pv.length && !["best", "book", "forced", "great", "brilliant"].includes(review.classification) && !game.plies[cursor - 1].san.endsWith("#")) {
         action("Melhor", "star", () => openLine(cursor - 1, review.bestLine!.pv, 1));
       }
       if (review && BAD.includes(review.classification)) action("Tentar de novo", "retry", () => startRetry(cursor - 1), "secondary", "De novo");
@@ -1216,6 +1311,13 @@ function openingFromHeaders(headers: Record<string, string>): string {
     .replace(/\.\.\..*$/, "")
     .replace(/-\d+\..*$/, "")
     .replace(/-/g, " ");
+}
+
+function formatSeconds(seconds: number | null): string {
+  if (seconds === null) return "";
+  if (seconds < 10) return `${seconds.toFixed(1).replace(".", ",")} s`;
+  if (seconds < 60) return `${Math.round(seconds)} s`;
+  return `${Math.floor(seconds / 60)} min ${String(Math.round(seconds % 60)).padStart(2, "0")} s`;
 }
 
 function formatDate(date?: string): string {
