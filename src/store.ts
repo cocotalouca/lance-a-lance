@@ -24,6 +24,8 @@ export interface StoredAnalysis {
   /** Motor que fez a análise; ausente nas análises antigas (lite). */
   engine?: EngineFlavor;
   positions: (PositionAnalysis | null)[];
+  /** A segunda passada, nos lances decisivos, já foi feita. */
+  verified?: boolean;
 }
 
 function read<T>(key: string): T | null {

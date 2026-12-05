@@ -209,6 +209,8 @@ function showUser(username: string) {
       state = h("span", { class: "tag running" }, `baixando ${Math.round(loaded / 1048576)} MB`);
     } else if (progress?.status === "running" && progress.starting) {
       state = h("span", { class: "tag running" }, "preparando");
+    } else if (progress?.status === "running" && progress.verifying) {
+      state = h("span", { class: "tag running" }, `conferindo ${pct(progress.verifying)}%`);
     } else if (progress?.status === "running") state = h("span", { class: "tag running" }, `analisando ${pct(progress)}%`);
     else if (progress?.status === "error") state = h("span", { class: "tag error" }, "falhou");
     else if (progress?.status === "queued") state = h("span", { class: "tag" }, "na fila");

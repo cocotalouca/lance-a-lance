@@ -13,6 +13,7 @@ punhado de arquivos estáticos, pronto para o GitHub Pages.
 
 | Recurso | Como funciona aqui |
 |---|---|
+| Segunda passada | Erros, imprecisões, capivaradas, brilhantes e lances únicos são reanalisados 4 níveis mais fundo antes do resultado final |
 | Julgamento de cada lance | Brilhante, lance único, melhor, excelente, bom, livro, forçado, imprecisão, erro, chance perdida, capivarada, pela perda de chance de vitória (curva do Lichess) |
 | Precisão por jogador | Fórmula publicada pelo Lichess (média ponderada pela volatilidade + média harmônica) |
 | Rating na partida | Parte do rating de cada jogador e ajusta pela precisão, comparada com a precisão típica de cada faixa (medida em 11.675 lados de partidas públicas do Chess.com). Sem rating no PGN, usa só a precisão. Marcado como estimativa na tela |

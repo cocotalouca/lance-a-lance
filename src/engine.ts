@@ -353,14 +353,33 @@ export class EnginePool {
   ): Promise<boolean> {
     const generation = ++this.generation;
     await this.ensureWorkers();
-    let next = 0;
-    const take = () => {
-      while (next < fens.length && skip(next)) next++;
-      return next < fens.length ? next++ : -1;
+    // Cada motor fica com um trecho contínuo da partida e o percorre de trás
+    // para frente: a posição seguinte, já analisada, está na tabela de
+    // transposição quando o motor chega à anterior. Isso acelera a busca e deixa
+    // as avaliações de lances vizinhos coerentes entre si. Quem termina antes
+    // rouba a metade inicial do maior trecho que sobrou.
+    const pending = fens.map((_, i) => i).filter((i) => !skip(i));
+    const chunks: number[][] = [];
+    const size = Math.ceil(pending.length / this.workers.length);
+    for (let i = 0; i < pending.length; i += size) chunks.push(pending.slice(i, i + size));
+    const take = (chunk: number[] | undefined): [number, number[] | undefined] => {
+      let mine = chunk;
+      if (!mine || mine.length === 0) {
+        const biggest = chunks.reduce<number[] | undefined>((a, c) => (!a || c.length > a.length ? c : a), undefined);
+        if (!biggest || biggest.length === 0) return [-1, undefined];
+        if (biggest.length === 1) mine = biggest;
+        else {
+          mine = biggest.splice(0, Math.floor(biggest.length / 2));
+          chunks.push(mine);
+        }
+      }
+      return [mine.pop()!, mine];
     };
     await Promise.all(
-      this.workers.map(async (worker) => {
-        for (let index = take(); index !== -1; index = take()) {
+      this.workers.map(async (worker, w) => {
+        let chunk: number[] | undefined = chunks[w];
+        for (let [index, c] = take(chunk); index !== -1; [index, c] = take(chunk)) {
+          chunk = c;
           if (generation !== this.generation) return;
           const analysis = await worker.analyze(fens[index], limits);
           if (generation !== this.generation) return;

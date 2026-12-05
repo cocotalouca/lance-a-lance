@@ -115,7 +115,7 @@ export function showReview(app: HTMLElement, id: string): () => void {
   let retry: Retry | null = null;
   let selected: Square | undefined;
   let live: LiveUpdate | null = null;
-  const liveEngine = new LiveEngine(3, 22);
+  const liveEngine = new LiveEngine(3, 26);
   let checker: EngineWorker | null = null;
 
   // MARK: Elementos fixos
@@ -885,7 +885,12 @@ export function showReview(app: HTMLElement, id: string): () => void {
     let percent = Math.floor((done / total) * 100);
     let label: string;
     let short: string;
-    if (progress?.download) {
+    if (progress?.verifying) {
+      const v = progress.verifying;
+      percent = v.total ? Math.floor((v.done / v.total) * 100) : 100;
+      label = `Conferindo mais a fundo os lances decisivos: ${v.done} de ${v.total} posições`;
+      short = `Conferindo lances decisivos… ${percent}%`;
+    } else if (progress?.download) {
       const mb = (bytes: number) => (bytes / 1048576).toFixed(0);
       const { loaded, total: size } = progress.download;
       const expected = size || ENGINES[prefs.engine].megabytes * 1048576;
@@ -1158,7 +1163,7 @@ export function showReview(app: HTMLElement, id: string): () => void {
 
     if (mode === "summary") {
       // Como no Chess.com: primeiro a partida inteira é analisada, depois a revisão.
-      const ready = !!summary?.complete;
+      const ready = !!summary?.complete && !analyzing();
       const failed = analyzer.status(id)?.status === "error";
       const start = h(
         "button",

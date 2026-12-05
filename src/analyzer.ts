@@ -19,6 +19,8 @@ export interface Progress {
   download?: { loaded: number; total: number };
   /** Motor baixado, abrindo (compilando o .wasm). */
   starting?: boolean;
+  /** Segunda passada, mais funda, nos lances decisivos. */
+  verifying?: { done: number; total: number };
   error?: string;
 }
 
@@ -174,8 +176,43 @@ class Analyzer extends EventTarget {
       (index) => !!positions[index],
     );
     if (!completed) return false;
-    saveAnalysis(id, { depth, engine: flavor, positions });
-    const summary = summarize(game, positions, await loadBook());
+    saveAnalysis(id, { depth, engine: flavor, positions, verified: cached?.verified && usable(cached, depth, flavor) });
+    const book = await loadBook();
+
+    if (!(cached?.verified && usable(cached, depth, flavor))) {
+      // Segunda passada: as posições em volta dos lances que decidem o
+      // julgamento (erros, brilhantes, lances únicos) são analisadas de novo,
+      // mais fundo. Na profundidade normal um mesmo lance pode oscilar entre
+      // "bom" e "erro"; aqui ele se firma.
+      const first = summarize(game, positions, book);
+      const targets = new Set<number>();
+      first.reviews.forEach((review, i) => {
+        if (review && DECISIVE.includes(review.classification)) {
+          targets.add(i);
+          targets.add(i + 1);
+        }
+      });
+      for (const i of [...targets]) if (terminalAnalysis(game.fens[i])) targets.delete(i);
+      let verified = 0;
+      const verifyTotal = targets.size;
+      this.progress.set(id, { status: "running", done: total, total, verifying: { done: 0, total: verifyTotal } });
+      this.emit(id);
+      const deeper = await pool.analyzeAll(
+        game.fens,
+        { depth: depth + 4, movetime: movetime(depth, flavor) * 2, multipv: 2 },
+        (index, analysis) => {
+          positions[index] = analysis;
+          verified++;
+          saveAnalysis(id, { depth, engine: flavor, positions });
+          this.progress.set(id, { status: "running", done: total, total, verifying: { done: verified, total: verifyTotal } });
+          this.emit(id);
+        },
+        (index) => !targets.has(index),
+      );
+      if (!deeper) return false;
+      saveAnalysis(id, { depth, engine: flavor, positions, verified: true });
+    }
+    const summary = summarize(game, positions, book);
     saveSummary(id, summary.accuracy);
     return true;
   }
@@ -184,8 +221,11 @@ class Analyzer extends EventTarget {
 function isComplete(analysis: StoredAnalysis, depth: number, flavor: EngineFlavor) {
   // A profundidade pedida vale para o registro inteiro: a alcançada por posição
   // pode ficar abaixo quando o teto de tempo corta a busca.
-  return usable(analysis, depth, flavor) && analysis.positions.every(Boolean);
+  return usable(analysis, depth, flavor) && analysis.positions.every(Boolean) && !!analysis.verified;
 }
+
+/** Julgamentos que merecem uma segunda olhada, mais funda. */
+const DECISIVE = ["brilliant", "great", "inaccuracy", "mistake", "miss", "blunder"];
 
 export interface GameSummary {
   reviews: (MoveReview | undefined)[];
